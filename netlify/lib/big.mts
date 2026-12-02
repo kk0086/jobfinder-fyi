@@ -76,6 +76,25 @@ function eightfold(name: string, host: string, domain: string, careersBase: stri
   } };
 }
 
+// Older Eightfold careers sites (for example Netflix) where the search API is closed but /api/apply/v2/jobs is open: 10 per page, with the job description included.
+function eightfoldV2(name: string, host: string, domain: string, careersBase: string): Reader {
+  return { name, run: async () => {
+    const jobs = new Map<string, RawJob>();
+    const first = await jget(`https://${host}/api/apply/v2/jobs?domain=${domain}&start=0&num=10`);
+    const total = Math.min(2000, Number(first?.count) || 0);
+    const pages = [first, ...(await pool(range(10, total, 10), 8, s => jget(`https://${host}/api/apply/v2/jobs?domain=${domain}&start=${s}&num=10`)))];
+    for (const pg of pages) for (const p of pg?.positions || []) {
+      const locs: string[] = p.locations?.length ? p.locations : [p.location || ""];
+      const loc = locs.find(l => /United States/.test(l));
+      if (!loc || p.isPrivate) continue;
+      const parts = loc.split(",").map((x: string) => x.trim()).filter(Boolean).filter((x: string) => !/^United States/.test(x));
+      const ts = Number(p.t_create || p.t_update) || 0;
+      jobs.set(String(p.id), { company: name, title: p.posting_name || p.name, location: parts.join(", ") || "United States", department: p.department || "", url: p.canonicalPositionUrl || `${careersBase}/${p.id}`, posted: ts ? new Date(ts * 1000).toISOString() : null, ...descInfo(String(p.job_description || "")) });
+    }
+    return { raw: [...jobs.values()] };
+  } };
+}
+
 const AMAZON: Reader = { name: "Amazon", run: async () => {
   const jobs = new Map<string, RawJob>();
   const reqs = QUERIES.flatMap(q => range(0, 400, 100).map(o => ({ q, o })));
@@ -682,12 +701,13 @@ const SHOPIFY: Reader = { name: "Shopify", run: async () => {
   return { raw: out };
 } };
 
-export type Spec = { kind: "workday" | "oracle" | "radancy" | "eightfold" | "jibe" | "phenom" | "sitemap" | "builtin" | "smartrecruiters" | "clinch" | "taleo" | "vaia" | "walmart" | "bytedance" | "avature" | "workable" | "wayfair" | "icims" | "ashbygql"; name: string; [k: string]: any };
+export type Spec = { kind: "workday" | "oracle" | "radancy" | "eightfold" | "eightfoldv2" | "jibe" | "phenom" | "sitemap" | "builtin" | "smartrecruiters" | "clinch" | "taleo" | "vaia" | "walmart" | "bytedance" | "avature" | "workable" | "wayfair" | "icims" | "ashbygql"; name: string; [k: string]: any };
 export function fromSpec(s: Spec): Reader {
   switch (s.kind) {
     case "workday": return workday(s.name, s.host, s.tenant, s.site, s.cap || 2000);
     case "oracle": return oracle(s.name, s.host, s.site, s.cap || 3000);
     case "radancy": return radancy(s.name, s.origin, s.prefix || "", String(s.org));
+    case "eightfoldv2": return eightfoldV2(s.name, s.host, s.domain, s.careersBase);
     case "eightfold": return eightfold(s.name, s.host, s.domain, s.careersBase, s.queries || QUERIES, s.pagesPer || 30);
     case "jibe": return jibe(s.name, s.origin, !!s.all);
     case "clinch": return clinch(s.name, s.origin, s.path || "/jobs/search");
@@ -814,6 +834,7 @@ export const BIG: Reader[] = [
   successfactors("EY", "https://careers.ey.com", "/ey"),
   ashbyGql("Whatnot", "whatnot"),
   avature("Electronic Arts", "https://jobs.ea.com/en_US/careers", 1200, false, "SearchJobs", 20),  radancy("The Walt Disney Company", "https://www.disneycareers.com", "/en", "391"),
+  eightfoldV2("Netflix", "explore.jobs.netflix.net", "netflix.com", "https://explore.jobs.netflix.net/careers/job"),
 ];
 
 export async function crawlBig(i: number) {
