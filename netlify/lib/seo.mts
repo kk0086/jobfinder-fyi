@@ -1,4 +1,5 @@
 import type { Job } from "./normalize.mts";
+import { jobSlug, coSlug, hubCompanies } from "./jobid.mts";
 
 // Landing pages for common job searches. Each is a real server-rendered page listing current roles, so search engines
 // can read it without running the dashboard.
@@ -86,14 +87,14 @@ footer{margin-top:34px;padding-top:14px;border-top:1px solid var(--line);color:v
 @media (max-width:560px){h1{font-size:24px}.jobs li{flex-direction:column;gap:0}.jobs .d{padding:0 14px 10px}}.top{display:flex;align-items:center;justify-content:space-between;gap:12px}.home{background:var(--accent);color:#1d1d1b;font-weight:700;text-decoration:none;border-radius:10px;padding:9px 16px;font-size:14px;text-align:center}.home:hover{filter:brightness(.95)}.ans{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:12px 16px;margin:14px 0}.ans p{margin:0}table.win{border-collapse:collapse;width:100%;margin:8px 0;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}table.win th,table.win td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line)}table.win td.n,table.win th.n{text-align:right;font-variant-numeric:tabular-nums}table.win tr:last-child td{border-bottom:0}.faq h3{font-size:15px;margin:16px 0 4px}.faq p{margin:0}`;
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
 const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
-const ago = (iso?: string | null) => { if (!iso) return ""; const d = (Date.now() - Date.parse(iso)) / 864e5; if (!(d >= 0)) return ""; return d < 1 ? "Posted today" : d < 30 ? `Posted ${Math.round(d)}d ago` : ""; };
+export const ago = (iso?: string | null) => { if (!iso) return ""; const d = (Date.now() - Date.parse(iso)) / 864e5; if (!(d >= 0)) return ""; return d < 1 ? "Posted today" : d < 30 ? `Posted ${Math.round(d)}d ago` : ""; };
 
 
 // ---- Daily market numbers (computed from the jobs we hold each time the page is rebuilt) ----
 export const HUB_SLUG = "new-jobs-today";
 const DAY = 864e5;
-const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-const num = (n: number) => n.toLocaleString("en-US");
+export const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+export const num = (n: number) => n.toLocaleString("en-US");
 // Roles with a real posting date inside the window (future-dated postings are ignored).
 const postedAt = (j: Job, now: number) => { const t = Date.parse((j as any).posted || ""); return t && t <= now + 36e5 ? t : 0; };
 function windows(jobs: Job[], now: number) {
@@ -102,13 +103,13 @@ function windows(jobs: Job[], now: number) {
   return { d1, d7, d30, dated };
 }
 const topNew = (jobs: Job[], now: number, days: number) => { const m = new Map<string, number>(); for (const j of jobs) { const t = postedAt(j, now); if (t && now - t <= days * DAY) m.set(j.company, (m.get(j.company) || 0) + 1); } return top(m, 5); };
-const fmtList = (a: [string, number][]) => a.map(([c, n]) => `${c} (${num(n)})`).join(", ");
+export const fmtList = (a: [string, number][]) => a.map(([c, n]) => `${c} (${num(n)})`).join(", ");
 type QA = { q: string; a: string };
-const faqHtml = (qa: QA[]) => `<section class="faq"><h2>Frequently asked questions</h2>${qa.map(x => `<h3>${esc(x.q)}</h3><p>${esc(x.a)}</p>`).join("")}</section>`;
-const faqLd = (qa: QA[]) => ({ "@type": "FAQPage", mainEntity: qa.map(x => ({ "@type": "Question", name: x.q, acceptedAnswer: { "@type": "Answer", text: x.a } })) });
-const UPDATE_QA: QA = { q: "How often is this page updated?", a: "Job Finder reads employers' own careers pages every day, and the busiest hiring companies several times a day. The counts on this page are recalculated each time new listings arrive." };
+export const faqHtml = (qa: QA[]) => `<section class="faq"><h2>Frequently asked questions</h2>${qa.map(x => `<h3>${esc(x.q)}</h3><p>${esc(x.a)}</p>`).join("")}</section>`;
+export const faqLd = (qa: QA[]) => ({ "@type": "FAQPage", mainEntity: qa.map(x => ({ "@type": "Question", name: x.q, acceptedAnswer: { "@type": "Answer", text: x.a } })) });
+export const UPDATE_QA: QA = { q: "How often is this page updated?", a: "Job Finder reads employers' own careers pages every day, and the busiest hiring companies several times a day. The counts on this page are recalculated each time new listings arrive." };
 
-export function renderLanding(l: Landing, all: Job[], asOf: string): { html: string; count: number } {
+export function renderLanding(l: Landing, all: Job[], asOf: string): { html: string; count: number; listed: Job[] } {
   const jobs = all.filter(l.match).filter(j => j.url && j.title);
   const count = jobs.length;
   const ts = (j: Job) => Date.parse((j as any).posted || "") || 0;
@@ -138,11 +139,14 @@ export function renderLanding(l: Landing, all: Job[], asOf: string): { html: str
   ];
   const stats = [`<b>${count.toLocaleString()}</b> open roles`, `<b>${nCo.toLocaleString()}</b> companies`, `<b>${pct}%</b> remote-friendly`];
   const payLine = lo.length >= 5 ? `<p class="note">Among the ${lo.length.toLocaleString()} roles that list pay, the typical range is <b>${money(median(lo))}–${money(median(hi))}</b> a year (USD).</p>` : "";
-  const topCo = top(cos, 8).map(([c, n]) => `<li>${esc(c)} <span>${n}</span></li>`).join("");
+  const hubs = hubCompanies(all);
+  const hubOf = new Map([...hubs].map(([sl, v]) => [v.name, sl]));
+  const coLink = (c: string) => hubOf.has(c) ? `<a href="/company/${hubOf.get(c)}">${esc(c)}</a>` : esc(c);
+  const topCo = top(cos, 8).map(([c, n]) => `<li>${coLink(c)} <span>${n}</span></li>`).join("");
   const topLoc = top(locs, 8).map(([c, n]) => `<li>${esc(c)} <span>${n}</span></li>`).join("");
   const rows = list.map(j => {
     const pay = (j as any).salary_min ? ` · <b class="pay">${money((j as any).salary_min, (j as any).salary_cur)}${(j as any).salary_max && (j as any).salary_max !== (j as any).salary_min ? "–" + money((j as any).salary_max, (j as any).salary_cur).replace(/^\D+/, "") : ""}</b>` : "";
-    return `<li><a href="${esc(j.url)}" rel="nofollow noopener" target="_blank"><span class="t">${esc(j.title)}</span><span class="c">${esc(j.company)} · ${esc(j.location || "Location not listed")}${pay}</span></a><span class="d">${esc(ago((j as any).posted))}</span></li>`;
+    return `<li><a href="/job/${jobSlug(j)}"><span class="t">${esc(j.title)}</span><span class="c">${esc(j.company)} · ${esc(j.location || "Location not listed")}${pay}</span></a><span class="d">${esc(ago((j as any).posted))}</span></li>`;
   }).join("");
   const rel = l.related.map(s => bySlug(s)).filter(Boolean).map(r => `<a href="/jobs/${r!.slug}">${esc(r!.h1)}</a>`).join("");
   const url = `${ORIGIN}/jobs/${l.slug}`;
@@ -152,7 +156,7 @@ export function renderLanding(l: Landing, all: Job[], asOf: string): { html: str
     { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Job Finder", item: ORIGIN + "/" }, { "@type": "ListItem", position: 2, name: l.h1, item: url }] },
     faqLd(qa),
     { "@type": "WebPage", name: title, url, dateModified: new Date(now).toISOString(), isPartOf: { "@type": "WebSite", name: "Job Finder", url: ORIGIN } },
-    { "@type": "ItemList", name: l.h1, numberOfItems: list.length, itemListElement: list.slice(0, 20).map((j, i) => ({ "@type": "ListItem", position: i + 1, name: `${j.title} at ${j.company}`, url: j.url })) },
+    { "@type": "ItemList", name: l.h1, numberOfItems: list.length, itemListElement: list.slice(0, 20).map((j, i) => ({ "@type": "ListItem", position: i + 1, name: `${j.title} at ${j.company}`, url: `${ORIGIN}/job/${jobSlug(j)}` })) },
   ] };
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} | Job Finder</title><meta name="description" content="${esc(desc)}">
@@ -177,7 +181,7 @@ ${count > list.length ? `<p><a class="cta" href="/?q=${encodeURIComponent(l.quer
 ${faqHtml(qa)}
 <h2>Related searches</h2><div class="rel">${rel}<a href="/jobs/${HUB_SLUG}">New jobs today</a><a href="/">All jobs</a></div>
 <footer><span>&copy; 2026 Jobfinder.fyi</span><span>Jobs updated daily · data as of ${esc(asOf.slice(0, 10))}</span><a href="/">Search all jobs</a><a href="/privacy.html">Privacy</a></footer></div></body></html>`;
-  return { html, count };
+  return { html, count, listed: list };
 }
 
 // /jobs/new-jobs-today: one page answering "how many new jobs were posted in the last 24 hours / this week", across every role family.

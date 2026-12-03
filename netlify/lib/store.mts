@@ -137,7 +137,11 @@ export async function writeSnapshot() {
     await store.set(`snap-jobs-more-${r}`, more.slice().buffer, { metadata: { t } });
     cache.set(r + "+more", { t, body: more });
   }
-  for (const l of LANDINGS) await store.set(`snap-page-${l.slug}`, renderLanding(l, jobs as any, at || new Date().toISOString()).html, { metadata: { t } });
+  const listed = new Map<string, any>();
+  for (const l of LANDINGS) { const r = renderLanding(l, jobs as any, at || new Date().toISOString()); await store.set(`snap-page-${l.slug}`, r.html, { metadata: { t } }); for (const j of r.listed) listed.set(j.url, j); }
+  // The newest jobs on the landing pages link to /job/ pages before the hourly job-page build has seen them, so keep a small list of their records for the job-page route.
+  const { makeRec } = await import("./jobpage.mts");
+  await store.setJSON("snap-job-fresh", [...listed.values()].map(j => makeRec(j)));
   await store.set(`snap-page-${HUB_SLUG}`, renderHub(jobs as any, at || new Date().toISOString()).html, { metadata: { t } });
   return { regions: REGIONS.length, pages: LANDINGS.length + 1, jobs: jobs.length, at };
 }
