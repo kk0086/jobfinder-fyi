@@ -304,6 +304,8 @@ export function roleFamily(title: string, department: string): string | null {
 }
 
 // ---- Job normalization --------------------------------------------------
+// A location that says office / hybrid / onsite is not a remote job, whatever the employer's remote flag says ("home office" is fine).
+export const notRemote = (loc: string) => /\b(hybrid|on-?site|in[- ]office|office[- ]based)\b/i.test(loc) || /\boffice\b/i.test((loc || "").replace(/\bhome[- ]?office\b/gi, ""));
 export interface RawJob { company: string; title: string; location: string; department: string; url: string; posted?: string | null; updated?: string | null; remote?: boolean | null; salary_min?: number | null; salary_max?: number | null; salary_cur?: string | null; gh_id?: number | string | null; wa?: boolean; sp?: boolean }
 
 const iso = (s?: string | number | null) => {
@@ -324,7 +326,7 @@ export function normalizeJob(j: RawJob, opts: { assumeUS?: boolean } = {}) {
     const nonUS = c0 && (/,\s*(ON|BC|QC|AB|NS|MB|SK)\b/.test(loc) || !explicitUS(loc));
     if (nonUS) cc = c0; else if (!isUS(loc)) return null;
   }
-  const remote = j.remote != null ? !!j.remote : /\bremote\b/i.test(loc + " " + j.title);
+  const remote = !notRemote(loc) && (j.remote != null ? !!j.remote : /\bremote\b/i.test(loc + " " + j.title));
   let states = cc ? [countryName(cc)] : findStates(loc);
   if (!states.length) states = remote ? ["Remote (US)"] : ["Unspecified"];
   return {

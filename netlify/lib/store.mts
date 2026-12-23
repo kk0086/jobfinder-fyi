@@ -3,7 +3,7 @@ import { crawlChunk, loadFeeds, FEED_CHUNKS, chunkOf } from "./crawl.mts";
 import { crawlBig, BIG } from "./big.mts";
 
 export const TOTAL_BATCHES = FEED_CHUNKS + BIG.length;
-import { regionOf, type Job } from "./normalize.mts";
+import { regionOf, notRemote, type Job } from "./normalize.mts";
 import seed from "./seed.json" with { type: "json" };
 
 type ChunkBlob = { at: string; jobs: Job[]; report: { name: string; ok: boolean; total: number; kept: number; error?: string }[] };
@@ -99,9 +99,17 @@ export async function loadAll() {
   for (let i = jobs.length - 1; i >= 0; i--) if ((jobs[i] as any).src === "search") { const k = norm(jobs[i].company); if (known.has(k) || have.has(k)) jobs.splice(i, 1); }
   const seenUrl = new Set<string>();
   const unique = jobs.filter(j => { const k = j.company + "|" + j.url; if (seenUrl.has(k)) return false; seenUrl.add(k); return true; });
+  // Office / hybrid / onsite locations are never "remote"; the same role posted twice (same company, title, location, department under different URLs) is one card.
+  for (const j of unique as any[]) if (j.remote && notRemote(j.location || "")) j.remote = false;
+  const dkey = (j: any) => [j.company, j.title, j.location, j.department].map(x => String(x || "").toLowerCase().replace(/\s+/g, " ").trim()).join("|");
+  const when = (j: any) => Date.parse(j.posted || j.updated || "") || 0;
+  const best = new Map<string, Job>(), copies = new Map<string, number>();
+  for (const j of unique) { const k = dkey(j), o = best.get(k); copies.set(k, (copies.get(k) || 0) + 1); if (!o || when(j) > when(o) || (when(j) === when(o) && !o.salary_min && j.salary_min)) best.set(k, j); }
+  for (const [k, n] of copies) if (n > 1) (best.get(k) as any).n = n; // the card says "N openings"
+  const deduped = unique.length === best.size ? unique : unique.filter(j => best.get(dkey(j)) === j);
   // Roles stored before the family was renamed.
   for (const j of unique as any[]) if (j.role === "Executive") j.role = "Executive leadership";
-  return { jobs: unique, at, blobs };
+  return { jobs: deduped, at, blobs };
 }
 
 // Big job families are served separately (/api/jobs-more) so the first page load stays small; the main payload only carries their counts.

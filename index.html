@@ -149,6 +149,7 @@ body.shopen{overflow:hidden}
 #fov{position:fixed;inset:0;z-index:70;background:rgba(20,40,44,.45)}body.shopen #fov{display:block}
 .side.open .fap{display:flex;align-items:center;justify-content:center;position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:81;height:50px;border:0;border-radius:12px;background:#c43a27;color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
 #tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}body.shopen #tabs{display:none}
+#nl-badge-frame{bottom:calc(64px + env(safe-area-inset-bottom,0px))!important}body.shopen #nl-badge-frame{bottom:calc(76px + env(safe-area-inset-bottom,0px))!important}
 #tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 9px;min-height:56px;box-sizing:border-box;color:var(--muted);text-decoration:none;font-size:11px;font-weight:600}#tabs a[aria-current]{color:#0b4f5c}
 #jfNew{bottom:calc(76px + env(safe-area-inset-bottom,0px)) !important;left:12px !important}
 #inst.show{display:flex;position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:65;align-items:center;gap:12px;padding:12px;border-radius:14px;background:#14282c;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.3)}
@@ -241,9 +242,18 @@ const prep = j => {
   return {...j, ctry: j.cc ? j.states[0] : "United States", ts: p ?? u, tsKind: p ? "Posted" : (u ? "Updated" : "")};
 };
 const RG_LABEL = {all: "", us: "US", ca: "Canadian", uk: "UK", ie: "Irish", emea: "EMEA"};
-const BANDS = [["u100", "Under $100K"], ["100", "$100K–$150K"], ["150", "$150K–$200K"], ["200", "$200K–$450K"], ["450", "$450K and up"]];
-const BAND = j => { const k = (j.salary_min + (j.salary_max || j.salary_min)) / 2000; return k < 100 ? "u100" : k < 150 ? "100" : k < 200 ? "150" : k < 450 ? "200" : "450"; };
+// Salary brackets are shown and applied in the viewer's currency (UK -> GBP, Ireland/euro area -> EUR, Canada -> CAD, else USD). Each job's pay is converted from its own currency first.
+const RATE = {USD: 1, GBP: 1.27, EUR: 1.08, CAD: 0.73, AUD: 0.65, CHF: 1.12, SEK: 0.095, DKK: 0.145, PLN: 0.25, INR: 0.012};
+const BCUR = {USD: ["$", [100, 150, 200, 450]], GBP: ["£", [80, 120, 160, 350]], EUR: ["€", [90, 140, 180, 400]], CAD: ["C$", [130, 200, 260, 600]]};
+const EURO = new Set(["Ireland", "Germany", "France", "Netherlands", "Spain", "Italy", "Belgium", "Austria", "Finland", "Portugal", "Luxembourg", "Greece"]);
+let DC = "USD";
+const dispCur = () => { const c = F.country; if (c) return c === "United Kingdom" ? "GBP" : c === "Canada" ? "CAD" : EURO.has(c) ? "EUR" : "USD"; return {uk: "GBP", ie: "EUR", emea: "EUR", ca: "CAD"}[window.__rg] || "USD"; };
+const bandLabels = () => { const [y, t] = BCUR[DC], f = n => y + n + "K"; return [["u100", "Under " + f(t[0])], ["100", f(t[0]) + "–" + f(t[1])], ["150", f(t[1]) + "–" + f(t[2])], ["200", f(t[2]) + "–" + f(t[3])], ["450", f(t[3]) + " and up"]]; };
+const BANDS = bandLabels(), PAYLAB = Object.fromEntries(BANDS);
+const BAND = j => { const t = BCUR[DC][1], k = (j.salary_min + (j.salary_max || j.salary_min)) / 2000 * (RATE[j.salary_cur || "USD"] || 1) / RATE[DC]; return k < t[0] ? "u100" : k < t[1] ? "100" : k < t[2] ? "150" : k < t[3] ? "200" : "450"; };
+const PAYUSD = j => (j.salary_min + (j.salary_max || j.salary_min)) * (RATE[j.salary_cur || "USD"] || 1);
 const FIT = ["Director", "Executive", "Principal+"];
+let FAMF = null, FAMS = null; // ?fam=<slug>: whole job family, same rules as the /jobs/<slug> landing pages
 const DEFAULTS = {country:"", company:[], state:"", dept:"", level:[], remote:"", q:"", role:[], domain:[], pay:[], wa:[], date:"", sort:""};
 const F = {...DEFAULTS, company: [], role: [], level: [], domain: [], pay: [], wa: []};
 let page = 0; const PER = 15;
@@ -265,6 +275,7 @@ function filtered(skip) {
   const toks = F.q.toLowerCase().split(/\s+/).filter(t => /[a-z0-9]/.test(t) && !STOP.has(t));
   return jobs.filter(j =>
     !(window.__jfHide && window.__jfHide[j.url]) &&
+    (!FAMF || FAMF(j)) &&
     (!F.role.length || F.role.includes(j.role)) &&
     (skip === "domain" || !F.domain.length || F.domain.some(d => j.domains.includes(d))) &&
     (!F.pay.length || (j.salary_min && F.pay.includes(BAND(j)))) &&
@@ -276,7 +287,7 @@ function filtered(skip) {
     (!F.level.length || F.level.includes(j.seniority)) &&
     (F.remote === "" || (F.remote === "1") === j.remote) &&
     (!toks.length || (hay => toks.every(t => t.length > 3 ? hay.includes(t) : new RegExp("(^|[^a-z0-9])" + t.replace(/[^a-z0-9]/g, "") + "([^a-z0-9]|$)").test(hay)))((j.title + " " + j.company + " " + j.location + " " + j.department).toLowerCase()))
-  ).sort(F.pay.length && F.sort ? (a, b) => ((b.salary_min + b.salary_max) - (a.salary_min + a.salary_max)) * (F.sort === "lo" ? -1 : 1) : (a, b) => (b.ts || 0) - (a.ts || 0));
+  ).sort(F.pay.length && F.sort ? (a, b) => (PAYUSD(b) - PAYUSD(a)) * (F.sort === "lo" ? -1 : 1) : (a, b) => (b.ts || 0) - (a.ts || 0));
 }
 
 function fillSelect(id, entries) {
@@ -327,7 +338,7 @@ function render() {
   $("fdw").setEntries(dcount);
   const week = rows.filter(j => j.ts && NOW - j.ts <= 7 * DAY).length;
   // Sales, Support and Supply chain jobs load on demand; with no filters on, the total still counts them.
-  const unfilt = !(F.country || F.state || F.dept || F.remote || F.q || F.company.length || F.role.length || F.level.length || F.domain.length || F.pay.length || F.wa.length || F.date) ? 1 : 0, deferred = Object.values(LAZYC).reduce((a, b) => a + b, 0);
+  const unfilt = !(FAMF || F.country || F.state || F.dept || F.remote || F.q || F.company.length || F.role.length || F.level.length || F.domain.length || F.pay.length || F.wa.length || F.date) ? 1 : 0, deferred = Object.values(LAZYC).reduce((a, b) => a + b, 0);
   $("tiles").innerHTML = [
     [(rows.length + unfilt * deferred).toLocaleString(), ("open " + (RG_LABEL[window.__rg] || "") + " roles (matching)").replace("  ", " ")],
     [unfilt && DATA.companyCount ? DATA.companyCount : new Set(rows.map(j => j.company)).size, "companies"],
@@ -350,6 +361,7 @@ function render() {
   if (page >= pages) page = pages - 1;
   const lo = page * PER;
   $("sortw").hidden = !F.pay.length;
+  $("count").dataset.n = rows.length;
   $("count").textContent = `${rows.length.toLocaleString()} roles` + (rows.length > PER ? `, showing ${lo + 1}–${Math.min(rows.length, lo + PER)}` : "");
   const pg = rows.length > PER ? `<button data-pg="-1" ${page === 0 ? "disabled" : ""}>← Previous</button><span>Page ${page + 1} of ${pages}</span><button data-pg="1" ${page >= pages - 1 ? "disabled" : ""}>Next →</button>` : "";
   $("pgTop").innerHTML = pg; $("pgBot").innerHTML = pg;
@@ -358,7 +370,7 @@ function render() {
     <a class="job" data-u="${esc(j.url)}" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">
       <span class="t">${esc(j.title)}${j.remote ? '<span class="tag">Remote</span>' : ""}${j.example ? '<span class="tag">Your example</span>' : ""}${FIT.includes(j.seniority) ? '<span class="tag">' + esc(j.seniority === "Principal+" ? "Staff / Principal / Group" : j.seniority) + '</span>' : ""}</span>
       <span class="r"><span>${j.tsKind ? j.tsKind + " " : ""}${ago(j.ts)}</span><span class="act" data-u="${esc(j.url)}"><button type="button" class="sv" data-a="sv" aria-label="Save job" title="Save job"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button><button type="button" class="ap" data-a="ap" role="checkbox" aria-checked="false"><span class="bx"></span>Applied</button></span></span>
-      <span class="c">${esc(j.company)} · ${esc(j.location || "Location n/a")} · ${esc(j.department)}${j.wa ? " · <b class=\"wa\">US Citizen/GC only</b>" : ""}${j.sp ? " · <b class=\"pay\">H1-B sponsorship available</b>" : ""}${j.salary_min ? " · <b class=\"pay\">" + money(j.salary_min, j.salary_cur) + (j.salary_max && j.salary_max !== j.salary_min ? "–" + money(j.salary_max, j.salary_cur).replace(/^\D+/, "") : "") + "</b>" : ""}${j.src === "search" ? " · <i class=\"fs\">from search</i>" : ""}</span>
+      <span class="c">${esc(j.company)} · ${esc(j.location || "Location n/a")} · ${esc(j.department)}${j.n > 1 ? " · " + j.n + " openings" : ""}${j.wa ? " · <b class=\"wa\">US Citizen/GC only</b>" : ""}${j.sp ? " · <b class=\"pay\">H1-B sponsorship available</b>" : ""}${j.salary_min ? " · <b class=\"pay\">" + money(j.salary_min, j.salary_cur) + (j.salary_max && j.salary_max !== j.salary_min ? "–" + money(j.salary_max, j.salary_cur).replace(/^\D+/, "") : "") + "</b>" : ""}${j.src === "search" ? " · <i class=\"fs\">from search</i>" : ""}</span>
     </a>`).join("") || '<div class="meta">No roles match these filters.</div>';
   if (window.__jfSync) window.__jfSync();
 }
@@ -382,14 +394,14 @@ function init() {
   msMake("fc", "fc", "company", "All companies", "companies", count(jobs, j => j.company));
   const FAM = {"Data engineering": "Data engineering, ML & BI"}, FORD = ["Product management", "Software engineering", "Data engineering", "Technical program management", "Program management", "UX design", "Human resources", "Legal", "Financial analyst", "Bizdev", "Marketing", "Customer support", "Sales", "Supply chain & logistics", "Operations", "Executive leadership"];
   const FORD_ = FORD, famEntries = () => { const rc = new Map(count(jobs, j => j.role)); return FORD_.filter(k => rc.get(k) || LAZYC[k]).map(k => [k, rc.get(k) || LAZYC[k]]); }; window.__fam = famEntries; msMake("frl", "frole", "role", "All job families", "job families", famEntries(), FAM, false);
-  { const pc = count(jobs.filter(j => j.salary_min), BAND); msMake("fpy", "fpay", "pay", "Any salary", "salary ranges", BANDS.map(([k]) => [k, (pc.find(x => x[0] === k) || [0, 0])[1]]), Object.fromEntries(BANDS), false); }
+  { const pc = count(jobs.filter(j => j.salary_min), BAND); msMake("fpy", "fpay", "pay", "Any salary", "salary ranges", BANDS.map(([k]) => [k, (pc.find(x => x[0] === k) || [0, 0])[1]]), PAYLAB, false); }
   const SORD = ["Intern", "Entry", "Mid", "Senior", "Manager", "Director", "Principal+", "Executive"], sc = new Map(count(jobs, j => j.seniority)); msMake("fsn", "fl", "level", "All seniority", "levels", [...SORD, ...[...sc.keys()].filter(k => !SORD.includes(k))].filter(k => sc.get(k)).map(k => [k, sc.get(k)]), {}, false);
   fillSelect("fs", count(jobs, j => j.states));
   const bind = (id, key, ev = "change") => $(id).addEventListener(ev, e => { F[key] = e.target.value; page = 0; sync(); render(); });
   msMake("fwa", "fwav", "wa", "Any authorization", "options", [["wa", jobs.filter(j => j.wa).length], ["sp", jobs.filter(j => j.sp).length]], { wa: "US Citizen/GC only", sp: "H1-B sponsorship available" }, false); window.__waSet = () => $("fwaw").setEntries([["wa", jobs.filter(j => j.wa).length], ["sp", jobs.filter(j => j.sp).length]]);
   $("fpay").addEventListener("change", () => { if (!F.pay.length) { F.sort = ""; $("fsort").value = ""; } }); $("fsort").addEventListener("change", e => { F.sort = e.target.value; page = 0; render(); });
   bind("fs", "state"); bind("fr", "remote"); bind("fdt", "date"); bind("q", "q", "input");
-  $("reset").onclick = () => { Object.assign(F, DEFAULTS, { company: [], role: [], level: [], domain: [], pay: [], wa: [] }); $("q").value = ""; page = 0; sync(); render(); };
+  $("reset").onclick = () => { if (FAMF && $("famx")) $("famx").click(); Object.assign(F, DEFAULTS, { company: [], role: [], level: [], domain: [], pay: [], wa: [] }); $("q").value = ""; page = 0; sync(); render(); };
   const pgClick = e => { const b = e.target.closest("button[data-pg]"); if (!b || b.disabled) return; page += +b.dataset.pg; render(); (e.currentTarget.id === "pgBot" ? $("count") : $("pgTop")).scrollIntoView({ block: "start" }); };
   $("pgTop").onclick = pgClick; $("pgBot").onclick = pgClick;
   $("charts").addEventListener("click", e => {
@@ -419,7 +431,8 @@ async function loadLazy() {
   render();
 }
 { const r0 = render; render = function () {
-    if (lazyState === 0 && (F.role.some(k => LAZYC[k]) || (F.q && F.q.length > 2 && LAZYQ.test(F.q) && Object.keys(LAZYC).length))) loadLazy();
+    { const d = dispCur(); if (d !== DC) { DC = d; Object.assign(PAYLAB, Object.fromEntries(bandLabels())); const w = $("fpyw"); if (w && w.setEntries) { const pc = count(jobs.filter(j => j.salary_min), BAND); w.setEntries(BANDS.map(([k]) => [k, (pc.find(x => x[0] === k) || [0, 0])[1]])); w.sync(); } } }
+    if (lazyState === 0 && ((FAMS && Object.keys(LAZYC).length && (!FAMS.role || LAZYC[FAMS.role])) || F.role.some(k => LAZYC[k]) || (F.q && F.q.length > 2 && LAZYQ.test(F.q) && Object.keys(LAZYC).length))) loadLazy();
     const out = r0.apply(this, arguments);
     if (lazyState === 1) $("list").innerHTML = '<div class="meta">Loading jobs…</div>';
     return out; }; }
@@ -449,7 +462,23 @@ async function boot() {
     catch (e) { $("list").innerHTML = '<div class="meta">Could not load jobs. Please refresh the page.</div>'; if (window.hideSplash) window.hideSplash(); return; }
   }
   jobs = DATA.jobs.map(prep); LAZYC = DATA.lazy || {};
+  try {
+    const fs = new URLSearchParams(location.search).get("fam");
+    if (fs) {
+      const all = await fetch("/api/families").then(r => r.ok ? r.json() : null).catch(() => null), sp = all && all[fs];
+      if (sp) {
+        const rx = (sp.all || []).map(x => new RegExp(x)), alt = sp.alt && sp.alt.re ? new RegExp(sp.alt.re) : null;
+        FAMS = sp; FAMF = j => { const t = (j.title || "").toLowerCase(); if (sp.role && j.role !== sp.role) return false; for (const r of rx) if (!r.test(t)) return false; return !sp.alt || j.role === sp.alt.role || !!(alt && alt.test(t)); };
+      }
+    }
+  } catch (e) { FAMF = null; FAMS = null; }
   init();
+  if (FAMF) {
+    const b = document.createElement("div"); b.className = "meta"; b.id = "famb";
+    b.innerHTML = 'Showing the whole <b>' + esc(FAMS.label) + '</b> job family. <a href="#" id="famx">Show all jobs</a>';
+    $("list").parentNode.insertBefore(b, $("list"));
+    $("famx").onclick = e => { e.preventDefault(); FAMF = null; FAMS = null; b.remove(); try { const u = new URL(location.href); u.searchParams.delete("fam"); history.replaceState(null, "", u); } catch (x) {} page = 0; sync(); render(); };
+  }
   try { newJobsCard(); } catch (e) {}
   if (window.hideSplash) window.hideSplash();
 }
@@ -537,7 +566,7 @@ sync()}).catch(function(){})})();
 if(typeof render!=="function"||typeof F==="undefined")return;
 var ok=null,MSG="<b>Create a free account</b> to save jobs, track applications and use advanced filters.";
 function snap(){return JSON.parse(JSON.stringify(F))}
-function active(){return(window.__rg&&window.__rg!=="all"?1:0)+(F.role.length?1:0)+(F.company.length?1:0)+(F.domain.length?1:0)+(F.level.length?1:0)+(F.country?1:0)+(F.state?1:0)+(F.dept?1:0)+(F.remote?1:0)+(F.date?1:0)}
+function active(){return(FAMF?1:0)+(window.__rg&&window.__rg!=="all"?1:0)+(F.role.length?1:0)+(F.company.length?1:0)+(F.domain.length?1:0)+(F.level.length?1:0)+(F.country?1:0)+(F.state?1:0)+(F.dept?1:0)+(F.remote?1:0)+(F.date?1:0)}
 var r0=render;ok=snap();
 render=function(){
   if(window.__jfOut===true&&ok&&active()>2){
@@ -564,7 +593,7 @@ render=function(){
     var ap=$("fapply"),cnt=$("count");
     function close(){side.classList.remove("open");ft.setAttribute("aria-expanded","false")}
     function upd(){
-      var n=((cnt.textContent||"").match(/[\d,]+/)||["0"])[0];ap.textContent="Show "+n+" jobs";
+      var n=+cnt.dataset.n;ap.textContent=isNaN(n)?"Show jobs":"Show "+n.toLocaleString()+(n===1?" job":" jobs");
       var k=0;try{["country","state","dept","remote","date"].forEach(function(x){if(F[x])k++});["company","role","level","domain","pay","wa"].forEach(function(x){if(F[x]&&F[x].length)k++})}catch(e){}
       var b=$("fbadge");b.hidden=!k;b.textContent=k}
     new MutationObserver(upd).observe(cnt,{childList:true,characterData:true,subtree:true});upd();

@@ -9,65 +9,65 @@ export type Landing = {
 };
 const t = (j: Job) => (j.title || "").toLowerCase();
 const has = (re: RegExp) => (j: Job) => re.test(t(j));
-const eng = /engineer|developer|architect|scientist|researcher|programmer/;
 
+import { specMatch } from "./families.mts";
 export const LANDINGS: Landing[] = [
   { slug: "software-engineer", h1: "Software Engineer Jobs", title: "Software Engineer Jobs: Latest Openings at Top Tech Companies",
     query: "software engineer", related: ["ai-engineer", "full-stack-developer", "devops-engineer", "security-engineer"],
     intro: ["Browse current software engineering openings from technology companies, collected straight from their own careers pages. Roles include backend, frontend, mobile, platform and infrastructure positions from startups to the largest tech employers.", "Listings are refreshed every morning, and each job links to the employer's own application page."],
-    match: j => j.role === "Software engineering" && /engineer|developer|programmer|swe\b/.test(t(j)) },
+    match: specMatch("software-engineer") },
   { slug: "ai-engineer", h1: "AI & Machine Learning Engineer Jobs", title: "AI Engineer & Machine Learning Jobs: Current Openings",
     query: "machine learning", related: ["data-scientist", "software-engineer", "devops-engineer", "product-manager"],
     intro: ["Current openings for AI engineers, machine learning engineers, applied scientists and research engineers, including roles working on large language models, recommendation systems, computer vision and AI infrastructure.", "Jobs come directly from company careers pages and are updated daily."],
-    match: j => /\b(ai|a\.i\.|ml|machine learning|llm|genai|generative|deep learning|nlp|computer vision)\b/.test(t(j)) && eng.test(t(j)) },
+    match: specMatch("ai-engineer") },
   { slug: "full-stack-developer", h1: "Full Stack Developer Jobs", title: "Full Stack Developer Jobs: Latest Openings",
     query: "full stack", related: ["software-engineer", "devops-engineer", "ux-designer", "ai-engineer"],
     intro: ["Full stack developer and full stack engineer openings that span front-end and back-end work, from product startups to established software companies.", "Each listing links to the employer's own application page, and the list refreshes daily."],
-    match: has(/full[- ]?stack/) },
+    match: specMatch("full-stack-developer") },
   { slug: "devops-engineer", h1: "DevOps, SRE & Infrastructure Engineer Jobs", title: "DevOps, Site Reliability & Infrastructure Engineer Jobs",
     query: "devops", related: ["security-engineer", "software-engineer", "ai-engineer", "full-stack-developer"],
     intro: ["Openings for DevOps engineers, site reliability engineers, platform engineers and cloud infrastructure specialists who keep large systems fast and reliable.", "Roles are gathered from company careers pages and refreshed every morning."],
-    match: has(/devops|site reliability|\bsre\b|platform engineer|infrastructure engineer|cloud engineer|systems engineer|production engineer/) },
+    match: specMatch("devops-engineer") },
   { slug: "security-engineer", h1: "Security Engineer Jobs", title: "Security Engineer & Cybersecurity Jobs: Current Openings",
     query: "security", related: ["devops-engineer", "software-engineer", "ai-engineer", "data-scientist"],
     intro: ["Current security engineering and cybersecurity openings, including application security, detection and response, security architecture and research roles.", "Listings link straight to each employer's careers page and update daily."],
-    match: j => /security|appsec|infosec|cyber/.test(t(j)) && /engineer|architect|researcher|developer|analyst/.test(t(j)) },
+    match: specMatch("security-engineer") },
   { slug: "data-scientist", h1: "Data Scientist Jobs", title: "Data Scientist Jobs: Latest Openings",
     query: "data scientist", related: ["ai-engineer", "software-engineer", "product-manager", "ux-designer"],
     intro: ["Openings for data scientists, applied scientists and decision scientists who turn product and business data into decisions, experiments and models.", "Each job comes from the company's own careers page and the list refreshes daily."],
-    match: has(/data scientist|applied scientist|research scientist|decision scientist|data science/) },
+    match: specMatch("data-scientist") },
   { slug: "product-manager", h1: "Product Manager Jobs", title: "Product Manager Jobs: Latest Openings at Top Tech Companies",
     query: "product manager", related: ["ux-designer", "data-scientist", "software-engineer", "marketing-manager"],
     intro: ["Current product management openings from technology companies, from associate and senior product managers to principal, group and director roles, including Trust & Safety, payments, AI and platform products.", "Roles are collected from company careers pages and updated every morning, with posted salary ranges shown where employers publish them."],
-    match: j => j.role === "Product management" && /product (manager|management|lead|owner)|\bpm\b|group product|head of product|director.*product|product director/.test(t(j)) },
+    match: specMatch("product-manager") },
   { slug: "ux-designer", h1: "UX & Product Designer Jobs", title: "UX Designer & Product Designer Jobs: Current Openings",
     query: "design", related: ["product-manager", "full-stack-developer", "marketing-manager", "data-scientist"],
     intro: ["Openings for UX designers, product designers, interaction designers and design leads at technology companies.", "Listings link to the employer's own application page and refresh daily."],
-    match: j => /(ux|ui|product|interaction|visual|experience|service) design|designer|researcher.*ux|ux research/.test(t(j)) && (j.role === "UX design" || /ux|product design/.test(t(j))) },
+    match: specMatch("ux-designer") },
   { slug: "marketing-manager", h1: "Marketing Manager Jobs", title: "Marketing Manager Jobs at Tech Companies: Latest Openings",
     query: "marketing manager", related: ["product-manager", "recruiter", "ux-designer", "data-scientist"],
     intro: ["Marketing manager, growth marketing and brand roles at technology companies, including product marketing, lifecycle, content and demand generation positions.", "Jobs are gathered from company careers pages and updated daily."],
-    match: j => j.role === "Marketing" && /manager|director|head|lead/.test(t(j)) },
+    match: specMatch("marketing-manager") },
   { slug: "business-development", h1: "Business Development & Partnerships Jobs", title: "Business Development, Partnerships & Growth Jobs: Current Openings",
     query: "partnerships", related: ["sales", "marketing-manager", "product-manager", "recruiter", "software-engineer"],
     intro: ["Current openings in business development, strategic partnerships, alliances, channel and growth leadership at technology companies, from partnership managers to heads of growth and corporate development.", "Roles are collected from company careers pages and refreshed every morning, with posted salary ranges shown where employers publish them."],
-    match: j => j.role === "Bizdev" },
+    match: specMatch("business-development") },
   { slug: "recruiter", h1: "Recruiter & Talent Acquisition Jobs", title: "Recruiter & Talent Acquisition Jobs: Current Openings",
     query: "recruiter", related: ["marketing-manager", "product-manager", "software-engineer", "ux-designer"],
     intro: ["Recruiter, technical recruiter, sourcer and talent acquisition openings at technology companies, from coordinators to talent leaders.", "Roles come from company careers pages and refresh every morning."],
-    match: has(/recruit|talent acquisition|sourcer|talent partner/) },
+    match: specMatch("recruiter") },
   { slug: "sales", h1: "Sales Jobs", title: "Sales Jobs at Tech Companies: Account Executive, SDR & Sales Leadership Openings",
     query: "sales", related: ["business-development", "customer-service", "marketing-manager", "recruiter"],
     intro: ["Current sales openings at technology and consumer companies, including account executives, sales development reps, enterprise and solutions sales, retail sales and sales leadership roles.", "Jobs are collected straight from each employer's careers page and refreshed every morning, with posted pay ranges shown where employers publish them."],
-    match: j => j.role === "Sales" },
+    match: specMatch("sales") },
   { slug: "customer-service", h1: "Customer Service & Support Jobs", title: "Customer Service & Customer Support Jobs: Current Openings",
     query: "customer support", related: ["sales", "supply-chain-analyst", "recruiter", "business-development"],
     intro: ["Customer service, customer support, technical support and customer success openings at technology and consumer companies, from support specialists and agents to team leads and support managers.", "Every listing links to the employer's own application page, and the list refreshes daily."],
-    match: j => j.role === "Customer support" },
+    match: specMatch("customer-service") },
   { slug: "supply-chain-analyst", h1: "Supply Chain Analyst Jobs", title: "Supply Chain Analyst & Planner Jobs: Current Openings",
     query: "supply chain analyst", related: ["customer-service", "sales", "business-development", "data-scientist"],
     intro: ["Openings for supply chain analysts, demand and supply planners, logistics analysts, procurement and sourcing specialists and inventory planners at technology, retail and consumer companies.", "Roles come directly from company careers pages and are refreshed every morning."],
-    match: j => j.role === "Supply chain & logistics" && /analyst|analytics|planner|planning|forecast|procurement|sourcing|buyer|coordinator|specialist|logistics (manager|lead)|supply chain (manager|lead)/.test(t(j)) },
+    match: specMatch("supply-chain-analyst") },
 ];
 export const bySlug = (s: string) => LANDINGS.find(l => l.slug === s);
 
@@ -173,10 +173,10 @@ ${l.intro.map(p => `<p>${esc(p)}</p>`).join("")}
 <div class="stats">${stats.map(s => `<span>${s}</span>`).join("")}</div>${payLine}
 <h2>New ${esc(what)} jobs by time posted</h2>
 <table class="win"><thead><tr><th>Posted</th><th class="n">${esc(what)} jobs</th></tr></thead><tbody><tr><td>Last 24 hours</td><td class="n">${num(W.d1)}</td></tr><tr><td>Last 7 days</td><td class="n">${num(W.d7)}</td></tr><tr><td>Last 30 days</td><td class="n">${num(W.d30)}</td></tr><tr><td>All open roles</td><td class="n">${num(count)}</td></tr></tbody></table><p class="note">Counted on ${esc(today)} (UTC) from each listing's posting date, using the most recent read of each employer's careers page.${esc(covNote)}</p>
-<a class="cta" href="/?q=${encodeURIComponent(l.query)}">Click here to search and filter all ${count.toLocaleString()} roles</a>
+<a class="cta" href="/?fam=${l.slug}">Click here to search and filter all ${count.toLocaleString()} roles</a>
 <h2>Latest ${esc(l.h1.replace(/ Jobs$/, ""))} jobs</h2>
 ${rows ? `<ul class="jobs">${rows}</ul>` : "<p>No current openings found. Check back tomorrow.</p>"}
-${count > list.length ? `<p><a class="cta" href="/?q=${encodeURIComponent(l.query)}">Click here to search and filter all ${count.toLocaleString()} roles</a></p>` : ""}
+${count > list.length ? `<p><a class="cta" href="/?fam=${l.slug}">Click here to search and filter all ${count.toLocaleString()} roles</a></p>` : ""}
 <div class="cols"><div class="box"><h3>Top hiring companies</h3><ul>${topCo}</ul></div><div class="box"><h3>Top locations</h3><ul>${topLoc || "<li>Remote and multiple locations</li>"}</ul></div></div>
 ${faqHtml(qa)}
 <h2>Related searches</h2><div class="rel">${rel}<a href="/jobs/${HUB_SLUG}">New jobs today</a><a href="/">All jobs</a></div>
